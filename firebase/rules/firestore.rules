@@ -1,0 +1,98 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    // Akkaunt asosiy ma'lumotlari (yozish faqat Backend Admin SDK orqali)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow write: if false;
+    }
+
+    // O'yinchi profili va balanslari (balans, withdrawableBalance himoyalangan)
+    match /players/{playerId} {
+      allow read: if isOwner(playerId) || isAdmin();
+      allow write: if false;
+    }
+
+    // Bank hisoblari (faqat egasi o'qishi mumkin, o'zgartirish faqat serverda)
+    match /accounts/{accountId} {
+      allow read: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // O'zgarmas tranzaksiya jurnali (Double-entry audit ledger)
+    match /ledger_entries/{entryId} {
+      allow read: if (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow write: if false;
+    }
+
+    // Shahar ko'chmas mulklari, bizneslar, transportlar va kasblar katalogi
+    match /properties/{propertyId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /businesses/{businessId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /vehicles/{vehicleId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /jobs/{jobId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /economy_config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // Shaxsiy inventar
+    match /inventory/{playerId}/items/{itemId} {
+      allow read: if isOwner(playerId) || isAdmin();
+      allow write: if false;
+    }
+
+    // P2P savdo (faqat qatnashchilar ko'radi, tasdiqlash faqat serverda)
+    match /trades/{tradeId} {
+      allow read: if (isSignedIn() && request.auth.uid in resource.data.participants) || isAdmin();
+      allow write: if false;
+    }
+
+    // Qat'iy server-only kolleksiyalar
+    match /idempotency_keys/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    match /npc_memories/{memoryId} {
+      allow read, write: if false;
+    }
+
+    // Qolgan barcha yo'llar yopiq (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
